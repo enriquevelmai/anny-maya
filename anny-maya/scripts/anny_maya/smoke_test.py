@@ -377,7 +377,7 @@ def _head_checks(body, name):
   assert body_moved < 1e-6 and head_moved > 0.1, (body_moved, head_moved)
   print("[ok] GNM identity moves the head (%.2f cm), body untouched" %
         head_moved)
-  assert body.gnm_arkit, "the GNM head has no ARKit shapes (h5py/decoder)"
+  assert body.gnm_arkit, "the GNM head has no ARKit shapes (GNM v4 data)"
   for lab in ("jawOpen", "eyeBlinkLeft", "mouthSmileRight"):
     before = _pts(name)
     body.set_face(lab, 1.0)

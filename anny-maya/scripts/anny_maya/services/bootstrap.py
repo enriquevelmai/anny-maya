@@ -1,10 +1,10 @@
 """First-run bootstrap: set up everything that is fetched/built on demand.
 
-The repo ships only code + docs. Two pieces are produced on demand, both
+The repo ships only code + docs. These pieces are produced on demand, all
 inside the module folder (nothing touches the system):
 
   runtime/               the module's own Python 3 with numpy
-                         - Windows: portable embeddable CPython 3.11.9
+                         - Windows: portable embeddable CPython 3.12
                            (python.org, ~11 MB) + pip via get-pip.py
                          - Linux/macOS: a venv built from the system
                            ``python3`` (or Maya's own mayapy as a fallback)
@@ -13,6 +13,11 @@ inside the module folder (nothing touches the system):
                          extracted from the naver/anny commit pinned in
                          external/ANNY_DATA.json (exact SHA, never a branch),
                          then compiled once into a fast-loading .npz.
+  external/gnm_data/     optional, with the GNM head: Google's GNM v4 model
+                         files (Hugging Face, pinned by revision + SHA-256
+                         in external/GNM_DATA.json; see models.py).
+  external/gnm_repo/     optional, with "From Photo": Google's GNM code at the
+                         commit pinned in external/GNM_DATA.json.
 
 (The posix venv references the host interpreter it was built from - if you
 move the module folder afterwards, delete ``runtime/`` and let it rebuild.)
@@ -25,6 +30,7 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -38,7 +44,10 @@ logger = logging.getLogger(__name__)
 
 IS_WINDOWS = os.name == "nt"
 
-PY_VER = "3.11.9"
+PY_VER = "3.12.10"  # last 3.12 with an official Windows embeddable zip
+# Google's fitting code (From Photo) needs this; the body itself runs on any
+# Python 3.9+, so older runtimes stay until the user asks for a photo fit.
+PREDICT_MIN_PY = (3, 12)
 EMBED_URL = ("https://www.python.org/ftp/python/%s/"
              "python-%s-embed-amd64.zip" % (PY_VER, PY_VER))
 GET_PIP_URL = "https://bootstrap.pypa.io/get-pip.py"
@@ -46,7 +55,8 @@ GET_PIP_URL = "https://bootstrap.pypa.io/get-pip.py"
 # The numpy port needs numpy and nothing else (no PyTorch, ever).
 CORE_PACKAGES = ["numpy"]
 
-_PTH = "python311.zip\n.\nLib\\site-packages\n\nimport site\n"
+_PTH_NAME = "python%s._pth" % "".join(PY_VER.split(".")[:2])
+_PTH = "%s.zip\n.\nLib\\site-packages\n\nimport site\n" % _PTH_NAME[:-5]
 
 RUNTIME_DIR = os.path.join(config.MODULE_ROOT, "runtime")
 
@@ -72,6 +82,18 @@ def site_packages_dirs():
     dirs = glob.glob(os.path.join(RUNTIME_DIR, "lib", "python3*",
                                   "site-packages"))
   return [d for d in dirs if os.path.isdir(d)]
+
+
+def runtime_version():
+  """(major, minor) of the installed runtime, read from its file layout
+  (no subprocess), or None if it cannot be told."""
+  if IS_WINDOWS:
+    pat, rx = os.path.join(RUNTIME_DIR, "python3*.dll"), r"^python3(\d+)\.dll$"
+  else:
+    pat, rx = os.path.join(RUNTIME_DIR, "lib", "python3.*"), r"^python3\.(\d+)$"
+  minors = [int(m.group(1)) for m in
+            (re.match(rx, os.path.basename(p)) for p in glob.glob(pat)) if m]
+  return (3, max(minors)) if minors else None
 
 
 def runtime_available():
@@ -106,15 +128,16 @@ def _run(cmd, what):
   return r
 
 
-def _host_python():
-  """A Python 3.9+ that can create the module's venv (posix only)."""
+def _host_python(minimum=(3, 9)):
+  """A Python ``minimum``+ that can create the module's venv (posix only)."""
   for name in ("python3", "python"):
     exe = shutil.which(name)
     if not exe:
       continue
     try:
       r = subprocess.run(
-          [exe, "-c", "import sys; print(sys.version_info[:2] >= (3, 9))"],
+          [exe, "-c", "import sys; print(sys.version_info[:2] >= %r)"
+           % (tuple(minimum),)],
           stdout=subprocess.PIPE, universal_newlines=True, timeout=15)
       if r.stdout.strip() == "True":
         return exe
@@ -129,7 +152,7 @@ def _ensure_runtime_windows(status):
   os.makedirs(RUNTIME_DIR, exist_ok=True)
   with zipfile.ZipFile(io.BytesIO(blob)) as z:
     z.extractall(RUNTIME_DIR)
-  with open(os.path.join(RUNTIME_DIR, "python311._pth"), "w") as f:
+  with open(os.path.join(RUNTIME_DIR, _PTH_NAME), "w") as f:
     f.write(_PTH)
   py = runtime_python()
   status("Installing pip…")
@@ -144,8 +167,8 @@ def _ensure_runtime_windows(status):
        "pip install")
 
 
-def _ensure_runtime_posix(status):
-  host = _host_python()
+def _ensure_runtime_posix(status, minimum=(3, 9)):
+  host = _host_python(minimum)
   status("Creating Python environment (venv)…")
   try:
     _run([host, "-m", "venv", RUNTIME_DIR], "venv creation")
@@ -282,39 +305,39 @@ def gnm_pinned():
 
 
 def gnm_available():
-  try:
-    with open(os.path.join(config.GNM_ROOT, "GNM_DATA.json")) as f:
-      inst = json.load(f)
-  except Exception:
+  from anny_maya.services import models
+  return models.available("head")
+
+
+gnm_ready = gnm_available  # (the GNM head once needed an extra package too)
+
+
+def gnm_outdated():
+  """True for an install whose GNM head predates GNM v4: the head still
+  works, its ARKit shapes need the v4 files."""
+  return (not gnm_available() and os.path.isfile(os.path.join(
+      config.GNM_ROOT, "gnm", "shape", "data", "versions", "v3_0",
+      "gnm_head.npz")))
+
+
+def ensure_gnm(status=lambda msg, **kw: None, force=False):
+  """Download Google's GNM v4 head model into the module."""
+  from anny_maya.services import models
+  if force:
+    for name, _url, _size, _sha in models.files("head"):
+      if os.path.isfile(models.path(name)):
+        os.remove(models.path(name))
+  if not models.ensure("head", status):
     return False
-  return (inst.get("sha") == gnm_pinned()["sha"]
-          and os.path.isfile(config.GNM_NPZ)
-          and os.path.isfile(config.GNM_DECODER))
-
-
-# Only the GNM head needs these (a one-time read of GNM's Keras decoder for
-# the head's ARKit shapes); h5py's only dependency is numpy, already there.
-GNM_PACKAGES = ["h5py"]
-
-
-def gnm_runtime_available():
-  return any(os.path.isdir(os.path.join(d, "h5py"))
-             for d in site_packages_dirs())
-
-
-def ensure_gnm_runtime(status=lambda msg, **kw: None):
-  """Add h5py to the module's runtime (GNM head only)."""
-  if gnm_runtime_available():
-    return False
-  status("Installing h5py…")
-  py = runtime_python()
-  if IS_WINDOWS:
-    site = os.path.join(RUNTIME_DIR, "Lib", "site-packages")
-    _run([py, "-m", "pip", "install", "--no-deps", "--target", site,
-          *GNM_PACKAGES], "pip install h5py")
-  else:
-    _run([py, "-m", "pip", "install", *GNM_PACKAGES], "pip install h5py")
-  try:  # the running worker cannot see the new package
+  # What installs from before v4 keep there: the head inside Google's repo
+  # layout and the ARKit shapes derived from it. The v4 files replace both.
+  shutil.rmtree(os.path.join(config.GNM_ROOT, "gnm"), ignore_errors=True)
+  for old in glob.glob(os.path.join(config.GNM_ROOT, "arkit_compiled_v[12].npz")):
+    os.remove(old)
+  pin = gnm_pinned()
+  with open(os.path.join(config.GNM_ROOT, "GNM_DATA.json"), "w") as f:
+    json.dump({k: v for k, v in pin.items() if k != "_file"}, f, indent=2)
+  try:  # the running worker loaded without (or with the older) GNM data
     from anny_maya.core import worker
     worker.shutdown_worker()
   except Exception:
@@ -322,20 +345,51 @@ def ensure_gnm_runtime(status=lambda msg, **kw: None):
   return True
 
 
-def gnm_ready():
-  return gnm_available() and gnm_runtime_available()
+def gnm_code_available():
+  try:
+    with open(os.path.join(config.GNM_REPO, "GNM_DATA.json")) as f:
+      inst = json.load(f)
+  except Exception:
+    return False
+  return (inst.get("sha") == gnm_pinned()["sha"]
+          and os.path.isdir(os.path.join(config.GNM_REPO, "gnm", "prediction")))
 
 
-def ensure_gnm(status=lambda msg, **kw: None, force=False):
-  """Download Google's GNM head model (pinned commit) into the module,
-  plus h5py in the runtime."""
-  done = False
-  if force or not gnm_available():
-    _download_pinned(gnm_pinned(), config.GNM_ROOT,
-                     "gnm/shape/data/versions/v3_0/gnm_head.npz",
-                     "Google GNM head model", status)
-    done = True
-  return ensure_gnm_runtime(status) or done
+def ensure_gnm_code(status=lambda msg, **kw: None):
+  """Download Google's GNM code (pinned commit): only "From Photo" runs it."""
+  if gnm_code_available():
+    return False
+  _download_pinned(gnm_pinned(), config.GNM_REPO,
+                   "gnm/prediction/__init__.py", "Google GNM code", status)
+  return True
+
+
+def ensure_runtime_at_least(minimum, status=lambda msg, **kw: None):
+  """Rebuild the module's runtime if its Python is older than ``minimum``."""
+  ver = runtime_version()
+  if runtime_available() and ver is not None and ver >= tuple(minimum):
+    return False
+  if not IS_WINDOWS and _host_python(minimum) == sys.executable \
+      and sys.version_info[:2] < tuple(minimum):
+    raise RuntimeError(
+        "This needs Python %d.%d or newer, and none was found on this "
+        "machine. Install it (python.org or your package manager) and try "
+        "again." % tuple(minimum))
+  try:  # the worker runs on the runtime about to be replaced
+    from anny_maya.core import worker
+    worker.shutdown_worker()
+  except Exception:
+    pass
+  status("Updating the module's Python…")
+  shutil.rmtree(RUNTIME_DIR, ignore_errors=True)
+  if os.path.isdir(RUNTIME_DIR):
+    raise RuntimeError("Could not replace %s (a file in it is in use). "
+                       "Restart Maya and try again." % RUNTIME_DIR)
+  if IS_WINDOWS:
+    _ensure_runtime_windows(status)
+  else:
+    _ensure_runtime_posix(status, minimum)
+  return True
 
 
 def ensure_gnm_with_dialog():
@@ -344,13 +398,16 @@ def ensure_gnm_with_dialog():
   if gnm_ready():
     return True
   pin = gnm_pinned()
+  from anny_maya.services import models
+  mb = models.megabytes("head")
   if not mc.about(batch=True):
     ans = mc.confirmDialog(
         title="GNM head",
-        message="The GNM head needs Google's GNM model (~%d MB download, "
-                "Apache-2.0, pinned commit %s) and the h5py package "
-                "(~3 MB).\nBoth install inside the module folder. "
-                "Continue?" % (pin.get("approx_mb", 40), pin["sha"][:8]),
+        message="The GNM head %s Google's GNM %s model (~%d MB download "
+                "from Hugging Face, Apache-2.0).\nIt installs inside the "
+                "module folder. Continue?"
+                % ("now uses" if gnm_outdated() else "needs",
+                   pin.get("tag", ""), mb),
         button=["Download", "Cancel"], defaultButton="Download",
         cancelButton="Cancel", dismissString="Cancel")
     if ans != "Download":

@@ -552,7 +552,7 @@ class AnnyPanel(QtWidgets.QWidget):
     self.gnm_chk.setToolTip(
         "<b>GNM head</b><br>Replace Anny's head with a Google GNM head "
         "(253 identity + 383 expression modes), stitched at the neck and "
-        "skinned to Anny's skeleton. Downloads the GNM model (~40 MB) the "
+        "skinned to Anny's skeleton. Downloads the GNM model (~87 MB) the "
         "first time.")
     self.gnm_chk.toggled.connect(self._on_gnm_toggled)
     row.addWidget(self.gnm_chk)
@@ -562,6 +562,17 @@ class AnnyPanel(QtWidgets.QWidget):
                     "a gnm-maya head in the scene (select it first if there "
                     "are several).", self._import_gnm)
     row.addWidget(imp)
+    self.photo_expr_chk = QtWidgets.QCheckBox("With expression")
+    self.photo_expr_chk.setToolTip(
+        "<b>With expression</b><br>Also copy the face the person is making "
+        "in the (first) photo. Off = their neutral face.")
+    row.addWidget(self.photo_expr_chk)
+    row.addWidget(self._btn(
+        "From Photo…", "face",
+        "<b>Face from photo</b><br>Give the GNM head the face of the person "
+        "in a photo, with Google's GNM face tracker. Pick several photos of "
+        "the same person for a better likeness.<br>Runs on this computer, "
+        "about half a minute. Esc cancels.", self._gnm_from_photo))
     v.addLayout(row)
     self.head_note = QtWidgets.QLabel(
         "GNM's sliders are a statistical basis ordered by importance (m0 = "
@@ -742,6 +753,50 @@ class AnnyPanel(QtWidgets.QWidget):
     if result.get("sculpt"):
       self.status.setText("Imported %s (its masked sculpt layer is not "
                           "transferable - coefficients only)." % heads[0])
+
+  def _gnm_from_photo(self):
+    if not self.body:
+      return
+    from anny_maya.services import prediction
+    from anny_maya.ui.progress import MayaProgress
+    if not prediction.ensure_with_dialog():
+      return
+    paths, _ = QtWidgets.QFileDialog.getOpenFileNames(
+        self, "Choose one or more photos of the same person", "",
+        "Images (*.png *.jpg *.jpeg *.bmp *.webp)")
+    if not paths:
+      return
+    self._refresh_timer.stop()
+    self.setEnabled(False)  # the fit pumps events; keep the body untouched
+    try:
+      with MayaProgress("Face from photo", maximum=100,
+                        cancellable=True) as prog:
+        result = prediction.run(
+            paths, progress=lambda frac, m: prog.set(int(frac * 100), m),
+            cancelled=prog.cancelled)
+    except prediction.Cancelled:
+      self.status.setText("Face from photo cancelled.")
+      return
+    except Exception as e:
+      self._show_error("Face from photo failed", e)
+      return
+    finally:
+      self.setEnabled(True)
+    try:
+      if self.body.head_topology is None or not self.body.gnm_arkit:
+        # The worker started before the GNM data was installed: restart it.
+        from anny_maya.core import worker as _worker
+        _worker.shutdown_worker()
+        self.body = AnnyBody.adopt(self.body.transform)
+        self._build_head_controls()
+      self.body.apply_gnm_prediction(
+          result, expression=self.photo_expr_chk.isChecked())
+      self._sync_from_body()
+      self._push_history()
+      self.status.setText("GNM head: face from %s." % (
+          "the photo" if len(paths) == 1 else "%d photos" % len(paths)))
+    except Exception as e:
+      self._show_error("Face from photo failed", e)
 
   # --- Pose tab ----------------------------------------------------------------
 
@@ -1283,6 +1338,8 @@ def show():
   if not bootstrap.all_available():
     if not bootstrap.ensure_all_with_dialog():
       return None
+  if bootstrap.gnm_outdated():  # offered once per open; "Cancel" keeps the
+    bootstrap.ensure_gnm_with_dialog()  # head, without its ARKit actions
   _check_tool_updates_async()
   dlg = _open_progress(parent, "Loading Anny model…")
   try:
