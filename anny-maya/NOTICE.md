@@ -48,20 +48,33 @@ model this tool loads (Apache-2.0 grants no trademark rights, §6).
 ## Google GNM head model (optional; downloaded unmodified when first used)
 
 When the GNM head is first switched on (Head tab), `external/gnm_data/` is
-populated with `gnm/shape/data/versions/v3_0/gnm_head.npz`,
-`gnm/shape/data/semantic_sampler/expression_decoder_model.h5` plus `LICENSE`
-and the READMEs from [google/GNM](https://github.com/google/GNM) at the
-exact commit pinned in `external/GNM_DATA.json`
-(`9c9419f191edd68644ef5cb6572e238248e9a81c`), unmodified.
+populated with Google's **GNM v4** model files, unmodified, from Google's
+Hugging Face repositories, each pinned in `external/GNM_DATA.json` to an
+exact revision and SHA-256:
+
+- https://huggingface.co/google/gnm-v4 - `gnm_head.npz` (the head) and
+  `gnm_openxr_head.npz` (the same head with 68 named face blendshapes)
+
+**From Photo…** (Head tab) adds, on first use:
+
+- https://huggingface.co/google/glr-v4 - the small face landmark detector
+- https://huggingface.co/google/gnm-expression-mapper-v4 - expression to
+  blendshape weights
+- `external/gnm_repo/`: Google's GNM code (`LICENSE` and `gnm/`, without its
+  example photos and videos) from [google/GNM](https://github.com/google/GNM)
+  at the exact commit pinned in `external/GNM_DATA.json`
+  (`8c50a6bcbe1d6288685bf84a17790849b83a9c16`), unmodified. Its fitting code
+  (`gnm.prediction`) is run as it is by `external/_predict.py`.
+
+All of it:
 
 - **GNM** ("Generative aNthropometric Model") - Copyright 2026 Google LLC,
   Apache License 2.0 (https://github.com/google/GNM/blob/main/LICENSE).
   `external/_head.py` evaluates the model's bind pose with numpy following
   `gnm/shape/gnm_common.py` (a derivative of that Apache-2.0 code) and
-  attaches it to the Anny body. `external/_arkit.py` runs the expression
-  decoder's forward pass in numpy (following
-  `gnm/shape/semantic_sampler.py`, same licence) to derive the head's ARKit
-  shapes, cached as `gnm_data/arkit_compiled_v1.npz` on your machine.
+  attaches it to the Anny body. `external/_arkit.py` regroups GNM's 68
+  blendshapes into the 52 ARKit-named ones, cached as
+  `gnm_data/arkit_compiled_v3.npz` on your machine.
 
 Not affiliated with, sponsored by, or endorsed by Google.
 
@@ -75,8 +88,8 @@ copyright and a notice of the changes in its header:
   and evaluation.
 - `external/_head.py` - GNM bind-pose evaluation (after Google GNM's
   `gnm_common.py`) plus the Anny attachment.
-- `external/_arkit.py` - GNM expression-decoder forward pass (after Google
-  GNM's `semantic_sampler.py`) and the ARKit-named shapes built from it.
+- `external/_arkit.py` - the ARKit-named shapes, sums of Google GNM's own
+  blendshapes.
 
 "ARKit" is a trademark of Apple Inc.; anny-maya only uses the standard
 blendshape names (eyeBlinkLeft, jawOpen, ...) to describe its face shapes and
@@ -85,17 +98,24 @@ is not affiliated with Apple.
 ## Bundled Python runtime (set up on first run)
 
 On first run, `runtime/` is populated with the module's own Python. On
-**Windows** this is the official **embeddable CPython 3.11.9**
+**Windows** this is the official **embeddable CPython 3.12**
 (https://www.python.org/downloads/), redistributed under the **PSF License
 Agreement** (also at `runtime/LICENSE.txt` once downloaded). On
 **Linux/macOS** it is a venv created from the machine's own `python3`
 (nothing is redistributed). Its only dependency is **NumPy**
-(BSD-3-Clause); switching on the GNM head also installs **h5py**
-(BSD-3-Clause), used once to read GNM's expression decoder. PyTorch is
-never installed.
+(BSD-3-Clause). PyTorch is never installed.
+
+**From Photo…** adds, on first use, what Google's fitting code needs:
+absl-py, etils, JAX, jaxlib, Optax, Chex, ml_dtypes, LiteRT
+(`ai-edge-litert`), FlatBuffers, OpenCV (`opencv-python-headless`) and
+importlib_resources (all Apache-2.0); immutabledict, einops, jaxtyping,
+wadler_lindig, opt_einsum, typeguard and backports.strenum (MIT);
+typing_extensions (PSF-2.0); toolz, SciPy, protobuf and colorama
+(BSD-3-Clause); Pillow (MIT-CMU); tqdm (MPL-2.0 / MIT). None of them is
+non-commercial.
 
 ## In-app license viewer
 
 **Anny ▸ Licenses…** lists this module's license plus every license actually
-installed on your machine (Anny, the CC0 assets, GNM, CPython, NumPy,
-h5py).
+installed on your machine (Anny, the CC0 assets, GNM, CPython, NumPy and,
+once used, the From Photo packages).

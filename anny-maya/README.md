@@ -15,8 +15,14 @@ body, stitched watertight at the neck and skinned to the same 104-bone
 skeleton - or import the face you made in gnm-maya.
 
 **New in v1.2 - ARKit on the GNM head:** the Face tab's 52 ARKit actions
-drive the GNM head too (built from GNM's own semantic expressions, see
-*ARKit on the GNM head*), and bake as ARKit-named blendShape targets.
+drive the GNM head too (see *ARKit on the GNM head*), and bake as
+ARKit-named blendShape targets.
+
+**New in v1.3 - GNM v4:** the head now runs on Google's **GNM v4** release.
+**From Photo…** gives the GNM head the face of a real person from one or
+several photos (Google's own face tracker, on your computer), and the 52
+ARKit shapes are now GNM's own artist-made blendshapes instead of derived
+ones.
 
 ![Anny bodies with GNM heads](https://raw.githubusercontent.com/enriquevelmai/anny-maya/main/docs/preview_head.png)
 
@@ -36,8 +42,10 @@ a 104-bone rig deforms the mesh with linear blend skinning. Sibling project of
   against the official package** (see *Validation*). The precomputed rig
   cache `anny.pth` is read with a torch-free, restricted unpickler.
 - The model runs in the module's **own Python runtime** (`runtime/`;
-  Windows: portable CPython 3.11 — no Python install needed; Linux/macOS: a
-  venv built from your `python3`). Its only package is numpy.
+  Windows: portable CPython 3.12 — no Python install needed; Linux/macOS: a
+  venv built from your `python3`). Its only package is numpy (**From
+  Photo…** adds, on first use, Google's fitting stack: JAX, LiteRT, OpenCV,
+  SciPy — still no PyTorch).
 - A **resident worker** (`external/server.py`) keeps the model loaded; each
   slider edit is ~20 ms of evaluation, ~35 ms end-to-end including the mesh
   update. Maya reads small binary vertex files with a pure-Python reader.
@@ -58,7 +66,8 @@ anny-maya/                 <- the Maya module
     anny_data/             <- NAVER Anny assets (downloaded on first run)
   runtime/                 <- module's own Python (set up on first run)
   tests/                   <- validation vs official Anny, GUI smoke test
-    gnm_data/              <- Google GNM head (optional, downloaded on use)
+    gnm_data/              <- Google GNM v4 head (optional, downloaded on use)
+    gnm_repo/              <- Google's GNM code (optional, for From Photo)
   build_module.py          <- dev: first-run setup without Maya
 ```
 
@@ -95,11 +104,16 @@ reset it. Tabs:
   (head, nose, mouth, torso, arms, legs, measurements…), with a **filter**
   box and per-region **Randomize/Reset** (amount adjustable).
 - **Head** — **Use GNM head** swaps Anny's head for a Google GNM head
-  (downloaded once, ~40 MB, pinned commit, plus h5py in the module's
-  runtime): identity sliders (head / eyes
+  (GNM v4, downloaded once from Hugging Face, ~87 MB, pinned by revision
+  and checksum): identity sliders (head / eyes
   / teeth, first 12 modes each) and expression sliders (eye regions, lower
   face, tongue, pupils) with Randomize and Amount, **Import from gnm-maya**
-  (copies the identity + expression of a gnm-maya head in the scene), and
+  (copies the identity + expression of a gnm-maya head in the scene),
+  **From Photo…** (pick one or several photos of the same person: Google's
+  GNM tracker finds 729 face landmarks and fits identity and, with **With
+  expression**, the face they are making; about half a minute on CPU, Esc
+  cancels; the first use offers a one-time ~310 MB install inside the
+  module, and nothing is uploaded), and
   *Fit to the body* (scale, up/down, forward/back, pitch). Turn it off to
   get Anny's own head back.
 - **Face** — the 52 **ARKit facial actions** (eyeBlinkLeft, jawOpen,
@@ -208,47 +222,44 @@ passing on Maya 2022, 2024, 2025, 2026 and 2027.
    eyeballs follow Anny's `eye.L`/`eye.R` bones. The whole mesh deforms
    with Anny's skeleton, poses, and bakes to one skinCluster.
 
-GNM's model file is fetched from the google/GNM GitHub commit pinned in
-`external/GNM_DATA.json` (`9c9419f`, the same model gnm-maya uses, so faces
-transfer 1:1). Newer google/GNM commits host the weights on Hugging Face
-behind a login, so they are not used.
+GNM's model files are Google's **GNM v4** release on Hugging Face
+(`google/gnm-v4`, Apache-2.0, no account needed), each pinned in
+`external/GNM_DATA.json` to an exact revision and SHA-256 — the same head
+gnm-maya uses, so faces transfer 1:1. The v4 head is the same as the v3 one
+earlier versions downloaded, so existing scenes look the same; an install
+from before v1.3 keeps working and is offered the v4 files when the panel
+opens (they bring the new ARKit shapes).
 
-Limits: GNM's pose correctives are not applied (as in gnm-maya's baked
-rigs).
+GNM's pose correctives are zero in the released head, so nothing is lost by
+skinning it to Anny's skeleton instead.
 
 ## ARKit on the GNM head
 
-GNM has no ARKit rig, and copying Anny's face units across vertex by vertex
-tears the lips and eyelids, so `anny-maya/external/_arkit.py` builds the 52
-shapes from GNM itself, the way gnm-maya does:
+Copying Anny's face units across vertex by vertex tears the lips and
+eyelids, so the 52 shapes come from GNM itself. GNM v4 ships, next to the
+head, the same head with **68 named face blendshapes** (the OpenXR
+face-tracking set): artist-made, one per facial action, already split
+left/right, on the same mesh. ARKit's 52 are the same facial actions with a
+coarser split, so `anny-maya/external/_arkit.py` adds up the ones each ARKit
+shape covers (`mouthFunnel` = the four lip funnelers, `eyeBlinkLeft` =
+`eyes_closed_l`, `mouthRollUpper` = both upper lip sucks…), with two
+adjustments:
 
-1. GNM's **semantic expression decoder** (a small Keras network shipped with
-   the pinned commit, read with h5py and run in numpy) gives a coefficient
-   vector for 20 named expressions (surprise, smile_wide, wink_left,
-   pucker…); the class mean (latent 0) is used, so the shapes are
-   deterministic.
-2. Each ARKit shape takes the right source (`eyeBlinkLeft` <- wink_left,
-   `mouthSmile*` <- smile_wide, `noseSneer*` <- snarl, `cheekPuff` <- blow…)
-   and keeps only its region: eye shapes keep just one eye region of GNM's
-   region-split basis; the rest are masked by GNM's painted regions (lips,
-   brows, orbits, cheeks, nose, chin) diffused over the mesh, and split
-   Left/Right with a soft midline.
-3. Shapes GNM has no class for are derived: a **jaw field** (how far each
-   vertex follows the chin when the mouth opens wide) separates upper and
-   lower lip for `mouthRoll*`, `mouthLowerDown*`, `mouthClose` and drives
-   `jawOpen/Left/Right/Forward`; `eyeLook*` rotate the eyeballs about GNM's
-   eye joints (15–22°).
-4. Every shape except the eye looks and the tongue is **projected back onto
-   GNM's expression basis** (ridge least squares), so whatever a mask did,
-   the result is a combination of modes learned from real scans — lips and
-   lids stay attached.
+- `eyeLook*`: GNM's own shapes only move the eyelids (its eyeballs turn with
+  joints), so the eyeball is also rotated about GNM's eye joint (15–22°).
+- `eyeBlink*`: the lid also comes 3 mm forward where it moves most, so the
+  cornea does not show through it on faces far from the average one
+  (measured on 40 random heads: under 0.5% of the open eyeball still
+  visible, against 2–5% without it).
 
-The 52 deltas are computed once (~2 s) into `gnm_data/arkit_compiled_v1.npz`
-and added to GNM's bind pose (identity independent), so a slider and the
-baked target give the same mesh. Left/Right follow Anny's convention (the
-subject's own left). They are an approximation of ARKit, not a capture of
-it: `mouthClose` (meant for use with `jawOpen`) brings the lips most of the
-way together.
+(Up to v1.2 the shapes were derived from GNM's 20 sampled expressions with
+painted masks; the real blendshapes replace that, and h5py is no longer
+needed.)
+
+The 52 deltas are gathered once into `gnm_data/arkit_compiled_v3.npz` and
+added to GNM's bind pose (identity independent), so a slider and the baked
+target give the same mesh. Left/Right follow Anny's convention (the
+subject's own left).
 
 ## Updating
 

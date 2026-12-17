@@ -22,11 +22,11 @@ PIN_FILE = os.path.join(EXTERNAL_DIR, "ANNY_DATA.json")
 # Google GNM head (optional, downloaded when the GNM head is first enabled).
 GNM_ROOT = os.path.join(EXTERNAL_DIR, "gnm_data")
 GNM_PIN_FILE = os.path.join(EXTERNAL_DIR, "GNM_DATA.json")
-GNM_NPZ = os.path.join(GNM_ROOT, "gnm", "shape", "data", "versions", "v3_0",
-                       "gnm_head.npz")
-# GNM's semantic expression decoder: source of the head's 52 ARKit shapes.
-GNM_DECODER = os.path.join(GNM_ROOT, "gnm", "shape", "data",
-                           "semantic_sampler", "expression_decoder_model.h5")
+# The GNM v4 model files (Hugging Face) land in GNM_ROOT/v4_0/; Google's
+# code, needed only to fit a head to photos, in GNM_REPO.
+GNM_NPZ = os.path.join(GNM_ROOT, "v4_0", "gnm_head.npz")
+GNM_REPO = os.path.join(EXTERNAL_DIR, "gnm_repo")
+PREDICT_SCRIPT = os.path.join(EXTERNAL_DIR, "_predict.py")
 
 
 def runtime_python() -> str:

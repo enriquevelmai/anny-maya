@@ -119,8 +119,8 @@ class AnnyBody(object):
     self.gnm_expression_dim = hm.get("expression_dim", 383)
     self.gnm_identity_groups = hm.get("identity_groups", [])
     self.gnm_expression_groups = hm.get("expression_groups", [])
-    # The 52 ARKit actions also drive the GNM head (needs h5py + GNM's
-    # expression decoder, installed with the GNM data).
+    # The 52 ARKit actions also drive the GNM head (needs GNM v4's
+    # blendshape file, installed with the GNM data).
     self.gnm_arkit = bool(hm.get("arkit"))
     # left_eye_region_k <-> right_eye_region_k (expression symmetry)
     names = {}
@@ -517,6 +517,24 @@ class AnnyBody(object):
     n = (self.gnm_identity_dim if kind == "identity"
          else self.gnm_expression_dim)
     self.state["head"][kind] = [0.0] * n
+    if update:
+      self._update()
+
+  def apply_gnm_prediction(self, result, expression=True, update=True):
+    """Give the GNM head the face fitted to a photo (services/prediction):
+    the person's identity and, with ``expression``, the face they are
+    making. The ARKit face actions are cleared: they would add to it."""
+    if not self.state.get("head"):
+      self.set_gnm_head(True, update=False)
+    h = self.state["head"]
+    for k, vals in (("identity", result["identity"]),
+                    ("expression", result["expression"][0] if expression
+                     else [])):
+      dst = h[k]
+      dst[:] = [0.0] * len(dst)
+      dst[:len(vals)] = [float(x) for x in vals[:len(dst)]]
+    if expression:
+      self.state["face"] = {}
     if update:
       self._update()
 

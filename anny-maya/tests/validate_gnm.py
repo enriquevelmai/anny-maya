@@ -1,10 +1,11 @@
 """Check external/_head.GNMModel against Google's official gnm_numpy.
 
 DEV-ONLY. Run with a Python that can import the official ``gnm`` package
-(e.g. gnm-maya's runtime, which vendors google/GNM with its deps):
+(e.g. gnm-maya's runtime, which has google/GNM's dependencies):
 
   <gnm-maya>/runtime/python.exe anny-maya/tests/validate_gnm.py \
-      --gnm-repo <path to google/GNM checkout at the pinned commit>
+      --gnm-repo <google/GNM checkout at the pinned commit> \
+      --gnm-npz <gnm_head.npz of GNM v4>
 
 Compares the bind-pose vertices (template + identity + expression) and the
 zero-pose official output for random coefficients.
@@ -25,16 +26,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "external"))
 def main():
   ap = argparse.ArgumentParser()
   ap.add_argument("--gnm-repo", required=True)
+  ap.add_argument("--gnm-npz", required=True)
   ap.add_argument("--cases", type=int, default=20)
   a = ap.parse_args()
   sys.path.insert(0, a.gnm_repo)
   from gnm.shape import gnm_numpy as G
   import _head
 
-  official = G.GNM.from_local(version=G.GNMMajorVersion.V3,
-                              variant=G.GNMVariant.HEAD)
-  npz = os.path.join(a.gnm_repo, _head.GNM_NPZ_REL)
-  ours = _head.GNMModel(npz)
+  official = G.GNM.from_custom_file(a.gnm_npz)
+  ours = _head.GNMModel(a.gnm_npz)
   rng = np.random.default_rng(7)
   worst_bind = worst_world = worst_joints = 0.0
   for k in range(a.cases):

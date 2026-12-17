@@ -39,8 +39,21 @@ import numpy as np
 
 HEAD_COMPILED_VERSION = 3  # 3: radial surface blend of the neck onto Anny
 HEAD_COMPILED_NAME = "head_compiled_v%d.npz" % HEAD_COMPILED_VERSION
-GNM_NPZ_REL = os.path.join("gnm", "shape", "data", "versions", "v3_0",
-                           "gnm_head.npz")
+GNM_NPZ_REL = os.path.join("v4_0", "gnm_head.npz")
+# Where installs made before GNM v4 keep the head (extracted from Google's
+# repo zip). v4 did not change the head, so that file still serves.
+GNM_NPZ_LEGACY = os.path.join("gnm", "shape", "data", "versions", "v3_0",
+                              "gnm_head.npz")
+
+
+def find_gnm_npz(root):
+  """The GNM head file under ``root`` (the v4 download, else an older
+  install's), or None."""
+  for rel in (GNM_NPZ_REL, GNM_NPZ_LEGACY):
+    p = os.path.join(root, rel)
+    if os.path.isfile(p):
+      return p
+  return None
 
 # GNM mesh component -> material part name used on the Maya side.
 GNM_PART = {"skin": "gnm_skin", "left_eye": "gnm_eye_l",

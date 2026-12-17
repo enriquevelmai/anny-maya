@@ -44,7 +44,7 @@ import _head  # noqa: E402
 DATA_ROOT = os.path.join(HERE, "anny_data")
 DATA_DIR = os.path.join(DATA_ROOT, "src", "anny", "data")
 GNM_ROOT = os.path.join(HERE, "gnm_data")
-GNM_NPZ = os.path.join(GNM_ROOT, _head.GNM_NPZ_REL)
+GNM_NPZ = _head.find_gnm_npz(GNM_ROOT)
 
 # Anatomical grouping of the 52 ARKit face units (Face tab sections).
 FACE_GROUPS = [
@@ -172,7 +172,7 @@ def export_head_topology(head, session):
       "expression_dim": len(expr),
       "identity_groups": _head.group_ranges(ident),
       "expression_groups": _head.group_ranges(expr),
-      "arkit": bool(_arkit.decoder_available(GNM_ROOT)),
+      "arkit": bool(_arkit.available(GNM_ROOT)),
       "gnm": _pin(os.path.join(GNM_ROOT, "GNM_DATA.json")),
   }
 
@@ -405,10 +405,10 @@ def _euler_xyz(r):
 
 
 def _arkit_loader(gnm_loader):
-  """The GNM head's ARKit deltas (compiled once; None without h5py or the
-  decoder, e.g. an install from before they were part of the GNM data)."""
-  if not _arkit.decoder_available(GNM_ROOT):
-    _log("ARKit shapes for the GNM head need h5py + GNM's expression decoder.")
+  """The GNM head's ARKit deltas (gathered once; None without GNM v4's
+  blendshape file, i.e. an install from before it was part of the data)."""
+  if not _arkit.available(GNM_ROOT):
+    _log("ARKit shapes for the GNM head need the GNM v4 data.")
     return None
   return _arkit.ensure_arkit(gnm_loader, GNM_ROOT, core.FACIAL_ACTION_LABELS,
                              log=_log)
@@ -432,7 +432,7 @@ def main():
     p.error("--session is required")
   model = core.AnnyModel(arrays)
   head = None
-  if os.path.isfile(GNM_NPZ):
+  if GNM_NPZ:
     try:
       head = _head.ensure_head(model, GNM_NPZ, GNM_ROOT, log=_log,
                                arkit=_arkit_loader)
