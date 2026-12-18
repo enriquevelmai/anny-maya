@@ -113,7 +113,9 @@ reset it. Tabs:
   GNM tracker finds 729 face landmarks and fits identity and, with **With
   expression**, the face they are making; about half a minute on CPU, Esc
   cancels; the first use offers a one-time ~310 MB install inside the
-  module, and nothing is uploaded), and
+  module, and nothing is uploaded; **Track tongue** also follows the tongue,
+  with Google's mesh regressor as the starting point - a one-time 1.9 GB
+  download, asked for the first time), and
   *Fit to the body* (scale, up/down, forward/back, pitch). Turn it off to
   get Anny's own head back.
 - **Face** — the 52 **ARKit facial actions** (eyeBlinkLeft, jawOpen,

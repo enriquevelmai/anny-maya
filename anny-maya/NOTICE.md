@@ -60,6 +60,8 @@ exact revision and SHA-256:
 - https://huggingface.co/google/glr-v4 - the small face landmark detector
 - https://huggingface.co/google/gnm-expression-mapper-v4 - expression to
   blendshape weights
+- https://huggingface.co/google/gmr-v4 - the mesh regressor (only with
+  **Track tongue**)
 - `external/gnm_repo/`: Google's GNM code (`LICENSE` and `gnm/`, without its
   example photos and videos) from [google/GNM](https://github.com/google/GNM)
   at the exact commit pinned in `external/GNM_DATA.json`

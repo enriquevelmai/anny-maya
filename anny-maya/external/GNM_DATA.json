@@ -36,6 +36,16 @@
        "gnm-expression-mapper-v4/resolve/90363294a9c1d3cefc2e983c6ab9e75ae34d178f/v4_0/tflite/gnm_head_pca_to_openxr/model.tflite",
        2707332,
        "3ad858ea7c74dc6f01af3a76f442717d99de555d19616254a2271d0b5df97ea1"]
+    ],
+    "tongue": [
+      ["v4_0/gmr/metadata.json",
+       "gmr-v4/resolve/d035e2875e132e7b82924862c5e05974b041364c/v4_0/tflite/gmr_head/metadata.json",
+       1615,
+       "2f5a27643cbf29a6d534668f2228aa8b86e2d701e61c9c78d19225025dad15e8"],
+      ["v4_0/gmr/model.tflite",
+       "gmr-v4/resolve/d035e2875e132e7b82924862c5e05974b041364c/v4_0/tflite/gmr_head/model.tflite",
+       1872660656,
+       "6ad55f8ce0404940b7ac1da758ec7a663f7b433de20f6d3146c41506ddf7e877"]
     ]
   }
 }
