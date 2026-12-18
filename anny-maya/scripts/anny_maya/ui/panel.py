@@ -562,11 +562,25 @@ class AnnyPanel(QtWidgets.QWidget):
                     "a gnm-maya head in the scene (select it first if there "
                     "are several).", self._import_gnm)
     row.addWidget(imp)
+    v.addLayout(row)
+    # Its own row: with the two options it no longer fits beside the above.
+    row = QtWidgets.QHBoxLayout()
+    row.addWidget(QtWidgets.QLabel("Photo"))
     self.photo_expr_chk = QtWidgets.QCheckBox("With expression")
     self.photo_expr_chk.setToolTip(
         "<b>With expression</b><br>Also copy the face the person is making "
         "in the (first) photo. Off = their neutral face.")
     row.addWidget(self.photo_expr_chk)
+    from anny_maya.core import settings as _settings
+    self.photo_tongue_chk = QtWidgets.QCheckBox("Track tongue")
+    self.photo_tongue_chk.setToolTip(
+        "<b>Track the tongue</b><br>Also follow the tongue when it shows. "
+        "Needs Google's large face model: a one-time 1.9 GB download, asked "
+        "for the first time.")
+    self.photo_tongue_chk.setChecked(_settings.track_tongue())
+    self.photo_tongue_chk.toggled.connect(_settings.set_track_tongue)
+    row.addWidget(self.photo_tongue_chk)
+    row.addStretch(1)
     row.addWidget(self._btn(
         "From Photo…", "face",
         "<b>Face from photo</b><br>Give the GNM head the face of the person "
@@ -759,20 +773,25 @@ class AnnyPanel(QtWidgets.QWidget):
       return
     from anny_maya.services import prediction
     from anny_maya.ui.progress import MayaProgress
+    from anny_maya.core import settings
     if not prediction.ensure_with_dialog():
       return
     paths, _ = QtWidgets.QFileDialog.getOpenFileNames(
-        self, "Choose one or more photos of the same person", "",
-        "Images (*.png *.jpg *.jpeg *.bmp *.webp)")
+        self, "Choose one or more photos of the same person",
+        settings.photos_dir(), "Images (*.png *.jpg *.jpeg *.bmp *.webp)")
     if not paths:
       return
+    settings.set_photos_dir(paths[0])
+    tongue = (self.photo_tongue_chk.isChecked()
+              and prediction.ensure_tongue_with_dialog())
     self._refresh_timer.stop()
     self.setEnabled(False)  # the fit pumps events; keep the body untouched
     try:
       with MayaProgress("Face from photo", maximum=100,
                         cancellable=True) as prog:
         result = prediction.run(
-            paths, progress=lambda frac, m: prog.set(int(frac * 100), m),
+            paths, tongue=tongue,
+            progress=lambda frac, m: prog.set(int(frac * 100), m),
             cancelled=prog.cancelled)
     except prediction.Cancelled:
       self.status.setText("Face from photo cancelled.")

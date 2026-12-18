@@ -28,7 +28,10 @@ WEIGHTS_DIR = config.GNM_ROOT
 # "head": the head itself and the same head with 68 named face blendshapes
 # (the source of its ARKit shapes). "prediction": photo fitting only - the
 # face landmark detector and the expression -> blendshape-weights model.
-_LABEL = {"head": "GNM head model", "prediction": "face tracking models"}
+# "tongue" (optional): Google's mesh regressor; the fit starts from its guess
+# of the whole face, which is what finds a tongue that is sticking out.
+_LABEL = {"head": "GNM head model", "prediction": "face tracking models",
+          "tongue": "tongue tracking model"}
 
 
 def _pin():

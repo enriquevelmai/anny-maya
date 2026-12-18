@@ -121,13 +121,43 @@ def ensure_with_dialog():
     return False
 
 
-def run(photos, steps=0,
+def ensure_tongue_with_dialog():
+  """Offer the one-time download of the tongue model. True when it is there
+  (False = carry on without the tongue)."""
+  if models.available("tongue"):
+    return True
+  from maya import cmds as mc
+  title = "GNM Tongue Tracking"
+  ans = mc.confirmDialog(
+      title=title, icon="question",
+      message="Tracking the tongue needs Google's large face model "
+              "(%.1f GB, one time, several minutes).\nDownload it now?"
+              % (models.megabytes("tongue") / 1000.0),
+      button=["Download", "Without tongue"], defaultButton="Download",
+      cancelButton="Without tongue", dismissString="Without tongue")
+  if ans != "Download":
+    return False
+  from anny_maya.ui.progress import MayaProgress
+  try:
+    with MayaProgress(title, maximum=1) as prog:
+      models.ensure("tongue", lambda m, tick=True: prog.set(0, m))
+    return True
+  except Exception as e:
+    logger.exception("tongue model download failed")
+    mc.confirmDialog(title=title, icon="critical",
+                     message="Download failed:\n%s\n\nContinuing without "
+                             "the tongue." % e, button=["OK"])
+    return False
+
+
+def run(photos, steps=0, tongue=False,
         progress=lambda frac, msg: None, cancelled=lambda: False):
   """Fit ``photos`` (several = the same person).
 
   Returns the result dict of external/_predict.py. ``progress`` and
   ``cancelled`` are called a few times per second from this thread, so they may
-  use Maya commands. Raises Cancelled, or RuntimeError with a readable reason.
+  use Maya commands. ``tongue`` starts the fit from Google's mesh regressor
+  (if it is downloaded), which is what finds the tongue. Raises Cancelled, or RuntimeError with a readable reason.
   """
   tmp = tempfile.mkdtemp(prefix="gnm_predict_")
   out = os.path.join(tmp, "result.json")
@@ -137,8 +167,10 @@ def run(photos, steps=0,
          "--gnm", config.GNM_NPZ,
          "--glr", models.path("v4_0/glr_small"),
          "--mapper", models.path("v4_0/openxr_mapper/model.tflite"),
-         "--out", out, "--steps", str(int(steps)),
-         "--photos"] + [str(p) for p in photos]
+         "--out", out, "--steps", str(int(steps))]
+  if tongue and models.available("tongue"):
+    cmd += ["--gmr", models.path("v4_0/gmr")]
+  cmd += ["--photos"] + [str(p) for p in photos]
   env = dict(os.environ, JAX_PLATFORMS="cpu")
   # Maya's own Python settings must not leak into the module's interpreter.
   for k in ("PYTHONHOME", "PYTHONPATH"):
