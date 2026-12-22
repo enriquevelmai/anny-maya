@@ -61,12 +61,24 @@ def default_head(identity_dim=253, expression_dim=383):
           "fit": {"scale": 1.0, "offset": [0.0, 0.0, 0.0], "pitch": 0.0}}
 
 
+def _is_gnm_head(node):
+  """True for a gnm-maya HEAD. Since gnm-maya 2.0 the same attribute is on
+  GNM bodies too (state "model": "body"); their identity numbers are another
+  model's and mean nothing on a GNM head, so they are not offered."""
+  if not mc.attributeQuery(GNM_STATE_ATTR, node=node, exists=True):
+    return False
+  try:
+    state = json.loads(mc.getAttr("%s.%s" % (node, GNM_STATE_ATTR)) or "{}")
+  except ValueError:
+    return False
+  return state.get("model", "head") == "head"
+
+
 def find_gnm_heads(selected_only=False):
-  """gnm-maya heads in the scene (transforms carrying gnmState)."""
+  """gnm-maya heads in the scene (transforms carrying a head's gnmState)."""
   nodes = (mc.ls(selection=True, long=False) if selected_only
            else mc.ls(type="transform", long=False))
-  return [n for n in (nodes or [])
-          if mc.attributeQuery(GNM_STATE_ATTR, node=n, exists=True)]
+  return [n for n in (nodes or []) if _is_gnm_head(n)]
 
 
 def _sym_map(pairs):
@@ -534,7 +546,7 @@ class AnnyBody(object):
       dst[:] = [0.0] * len(dst)
       dst[:len(vals)] = [float(x) for x in vals[:len(dst)]]
     if expression:
-      self.state["face"] = {}
+      self.state["facial_actions"] = {}
     if update:
       self._update()
 

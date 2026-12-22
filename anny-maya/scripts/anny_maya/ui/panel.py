@@ -560,7 +560,8 @@ class AnnyPanel(QtWidgets.QWidget):
     imp = self._btn("Import from gnm-maya", "download",
                     "<b>Import face</b><br>Copy identity + expression from "
                     "a gnm-maya head in the scene (select it first if there "
-                    "are several).", self._import_gnm)
+                    "are several). GNM bodies are skipped: only a head has "
+                    "these numbers.", self._import_gnm)
     row.addWidget(imp)
     v.addLayout(row)
     # Its own row: with the two options it no longer fits beside the above.
@@ -825,7 +826,7 @@ class AnnyPanel(QtWidgets.QWidget):
     row = QtWidgets.QHBoxLayout()
     for text, name, tip in (
         ("Neutral", "neutral", "<b>Neutral pose</b><br>Anny's reference "
-         "A-pose (all rotations 0)."),
+         "A-pose for the arms and hands."),
         ("T-Pose", "tpose", "<b>T-pose</b><br>Arms straight out, aimed for "
          "this body's proportions."),
         ("Arms Down", "arms_down", "<b>Arms down</b><br>Relaxed arms along "
