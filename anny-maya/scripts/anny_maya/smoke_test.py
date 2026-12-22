@@ -417,7 +417,16 @@ def _head_checks(body, name):
       type="string")
   body.import_gnm_head(fake)
   assert body.state["head"]["identity"][0] == 2.0
-  print("[ok] import from a gnm-maya head (gnmState)")
+  # A GNM body (gnm-maya 2.0) carries the attribute too: never offered.
+  from anny_maya.core.body import find_gnm_heads
+  other = mc.createNode("transform", name="gnm_body_fake")
+  mc.addAttr(other, longName="gnmState", dataType="string")
+  mc.setAttr(other + ".gnmState", json.dumps(
+      {"model": "body", "identity": [0.0] * 352, "expression": [0.0] * 383}),
+      type="string")
+  assert find_gnm_heads() == [fake], "found: %s" % find_gnm_heads()
+  mc.delete(other)
+  print("[ok] import from a gnm-maya head (gnmState); GNM bodies ignored")
   body.set_gnm_head(False)
   assert mc.polyEvaluate(name, vertex=True) == body.body_topology.num_vertices
   print("[ok] GNM head off: back to Anny's own head")
